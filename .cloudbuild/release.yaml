@@ -1,0 +1,59 @@
+# Easy Deploy release (Cloud Build). Trigger: push to master. Replaces the
+# CircleCI workflow easy_deploy_release: build the bundles from
+# release-config.yml, upload them to GitHub Releases, publish the download
+# entries to the website, then post a card to Google Chat.
+# _DRY_RUN=1 builds the zips only (no upload, no website publish).
+steps:
+  - id: release
+    name: ubuntu:24.04
+    allowFailure: true
+    secretEnv: [GITHUB_TOKEN, MOVEL_API_TOKEN]
+    script: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      apt-get update -qq && apt-get install -y -qq --no-install-recommends git curl jq zip gh ca-certificates >/dev/null
+      export GH_TOKEN="$GITHUB_TOKEN" GITHUB_USER=x-access-token
+      if [ "${_DRY_RUN:-}" = 1 ]; then
+        bash scripts/release.sh --no-upload
+      else
+        bash scripts/release.sh
+        bash scripts/publish_downloads.sh
+      fi
+      ls -lh dist/*.zip
+      touch /builder/home/.release-ok
+
+  - id: notify
+    name: gcr.io/cloud-builders/gcloud
+    script: |
+      #!/usr/bin/env bash
+      set -uo pipefail
+      if [ -e /builder/home/.release-ok ]; then
+        title=Succeeded; text="<b>Releases:</b> https://github.com/$REPO_FULL_NAME/releases"
+      else
+        title=Failed; text="<b>Build:</b> https://console.cloud.google.com/cloud-build/builds;region=$LOCATION/$BUILD_ID?project=$PROJECT_ID"
+      fi
+      text="$text<br><b>Commit:</b> $SHORT_SHA<br><b>Time:</b> $(TZ=Asia/Singapore date '+%Y-%m-%d %H:%M:%S SGT')"
+      url=$(gcloud secrets versions access latest --secret=easy-deploy-webhook 2>/dev/null) || url=
+      if [ -n "$url" ] && [ "${_DRY_RUN:-}" != 1 ]; then
+        body=$(printf '{"cardsV2":[{"cardId":"easy-deploy-release","card":{"header":{"title":"Easy Deploy release %s","subtitle":"%s"},"sections":[{"widgets":[{"textParagraph":{"text":"%s"}}]}]}}]}' \
+          "$title" "$BRANCH_NAME" "$text")
+        curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d "$body" -o /dev/null -w "chat HTTP %{http_code}\n" "$url" || true
+      else
+        echo "no webhook or dry run, skipping notification"
+      fi
+      [ "$title" = Succeeded ]
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/third-mariner-512108-g4/secrets/easy-deploy-github-token/versions/latest
+      env: GITHUB_TOKEN
+    - versionName: projects/third-mariner-512108-g4/secrets/movel-downloads-api-key/versions/latest
+      env: MOVEL_API_TOKEN
+substitutions:
+  _DRY_RUN: "0"
+serviceAccount: projects/third-mariner-512108-g4/serviceAccounts/ci-build@third-mariner-512108-g4.iam.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY
+  automapSubstitutions: true
+  substitutionOption: ALLOW_LOOSE
+timeout: 1800s
