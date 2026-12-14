@@ -51,9 +51,9 @@ steps:
         apt-get update -qq && apt-get install -yq gh
       fi
       gh --version
-      export GITHUB_USER=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_USER --project="$PROJECT_ID")
-      export GITHUB_TOKEN=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_TOKEN --project="$PROJECT_ID")
-      export GH_TOKEN="$GITHUB_TOKEN"
+      gh_user=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_USER --project="$PROJECT_ID")
+      gh_token=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_TOKEN --project="$PROJECT_ID")
+      export GITHUB_USER="$gh_user" GITHUB_TOKEN="$gh_token" GH_TOKEN="$gh_token"
       bash scripts/release.sh
       echo "=== dist/manifest.json ==="
       cat dist/manifest.json 2>/dev/null || echo "(no manifest.json)"
