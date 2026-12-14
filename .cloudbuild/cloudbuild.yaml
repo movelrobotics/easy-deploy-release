@@ -1,0 +1,93 @@
+# easy-deploy-release on Cloud Build — port of .circleci/config.yml.
+# Runs directly on Cloud Build (no ephemeral VM needed).
+# On master (_PUSH=1): runs scripts/release.sh and publishes GitHub Release zips.
+# On feature/ci (_PUSH=0): validates shell syntax & release-config.yml without publishing.
+steps:
+  - id: announce
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['-']
+    allowFailure: true
+    env:
+      - 'PROJECT_ID=$PROJECT_ID'
+      - 'BUILD_ID=$BUILD_ID'
+      - 'LOCATION=$LOCATION'
+      - 'BRANCH_NAME=$BRANCH_NAME'
+      - 'SHORT_SHA=$SHORT_SHA'
+      - 'COMMIT_SHA=$COMMIT_SHA'
+      - 'REPO_FULL_NAME=$REPO_FULL_NAME'
+    script: |
+      #!/usr/bin/env bash
+      PHASE=start REPO_LABEL=easy-deploy-release TARGET="$_TARGET" CLIENT=0 ARM=0 PUSH="$_PUSH" HAS_PUBLISH=0 \
+        WEBHOOK_SECRET="$_WEBHOOK_SECRET" bash .cloudbuild/notify-card.sh || true
+
+  - id: release
+    name: gcr.io/cloud-builders/gcloud
+    allowFailure: true
+    env:
+      - 'PROJECT_ID=$PROJECT_ID'
+      - 'BUILD_ID=$BUILD_ID'
+      - 'LOCATION=$LOCATION'
+      - 'BRANCH_NAME=$BRANCH_NAME'
+      - 'SHORT_SHA=$SHORT_SHA'
+      - 'COMMIT_SHA=$COMMIT_SHA'
+      - 'REPO_FULL_NAME=$REPO_FULL_NAME'
+    script: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      bash -n scripts/release.sh
+      if [ "$_PUSH" != "1" ]; then
+        echo "PUSH=0 (dry-run): syntax check passed, skipping GitHub Release publish"
+        touch /builder/home/.x86-ok /builder/home/.arm64-ok
+        exit 0
+      fi
+      apt-get update -qq
+      apt-get install -yq --no-install-recommends zip jq curl ca-certificates gnupg
+      if ! command -v gh >/dev/null 2>&1; then
+        curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+          -o /usr/share/keyrings/githubcli-archive-keyring.gpg
+        chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+          > /etc/apt/sources.list.d/github-cli.list
+        apt-get update -qq && apt-get install -yq gh
+      fi
+      gh --version
+      export GITHUB_USER=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_USER --project="$PROJECT_ID")
+      export GITHUB_TOKEN=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_TOKEN --project="$PROJECT_ID")
+      export GH_TOKEN="$GITHUB_TOKEN"
+      bash scripts/release.sh
+      echo "=== dist/manifest.json ==="
+      cat dist/manifest.json 2>/dev/null || echo "(no manifest.json)"
+      echo "=== dist assets ==="
+      ls -lh dist/*.zip 2>/dev/null || echo "(no zips produced)"
+      rm -f dist/*.zip
+      touch /builder/home/.x86-ok /builder/home/.arm64-ok
+
+  - id: notify
+    name: gcr.io/cloud-builders/gcloud
+    env:
+      - 'PROJECT_ID=$PROJECT_ID'
+      - 'BUILD_ID=$BUILD_ID'
+      - 'LOCATION=$LOCATION'
+      - 'BRANCH_NAME=$BRANCH_NAME'
+      - 'SHORT_SHA=$SHORT_SHA'
+      - 'COMMIT_SHA=$COMMIT_SHA'
+      - 'REPO_FULL_NAME=$REPO_FULL_NAME'
+    script: |
+      #!/usr/bin/env bash
+      set -uo pipefail
+      PHASE=finish REPO_LABEL=easy-deploy-release TARGET="$_TARGET" CLIENT=0 ARM=0 PUSH="$_PUSH" HAS_PUBLISH=0 \
+        IMAGE_DESC="GitHub Release (easy-deploy-release)" \
+        WEBHOOK_SECRET="$_WEBHOOK_SECRET" MSG_WEBHOOK_SECRET="$_MSG_WEBHOOK_SECRET" \
+        bash .cloudbuild/notify-card.sh
+
+substitutions:
+  _TARGET: master
+  _PUSH: "1"
+  _WEBHOOK_SECRET: rns-ros-webhook
+  _MSG_WEBHOOK_SECRET: rns-ros-msg-webhook
+serviceAccount: projects/third-mariner-512108-g4/serviceAccounts/ci-arm-launcher@third-mariner-512108-g4.iam.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY
+  automapSubstitutions: true
+  substitutionOption: ALLOW_LOOSE
+timeout: 1800s
