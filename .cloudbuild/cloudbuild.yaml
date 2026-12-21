@@ -1,7 +1,7 @@
 # easy-deploy-release on Cloud Build — port of .circleci/config.yml.
 # Runs directly on Cloud Build (no ephemeral VM needed).
 # On master (_PUSH=1): runs scripts/release.sh and publishes GitHub Release zips.
-# On feature/ci (_PUSH=0): validates shell syntax & release-config.yml without publishing.
+# On feature/ci (_PUSH=0): validates shell syntax without publishing.
 steps:
   - id: announce
     name: gcr.io/cloud-builders/gcloud
@@ -17,8 +17,8 @@ steps:
       - 'REPO_FULL_NAME=$REPO_FULL_NAME'
     script: |
       #!/usr/bin/env bash
-      PHASE=start REPO_LABEL=easy-deploy-release TARGET="$_TARGET" CLIENT=0 ARM=0 PUSH="$_PUSH" HAS_PUBLISH=0 \
-        WEBHOOK_SECRET="$_WEBHOOK_SECRET" bash .cloudbuild/notify-card.sh || true
+      PHASE=start TARGET="$_TARGET" PUSH="$_PUSH" WEBHOOK_SECRET="$_WEBHOOK_SECRET" \
+        bash .cloudbuild/notify-card.sh || true
 
   - id: release
     name: gcr.io/cloud-builders/gcloud
@@ -37,7 +37,7 @@ steps:
       bash -n scripts/release.sh
       if [ "$_PUSH" != "1" ]; then
         echo "PUSH=0 (dry-run): syntax check passed, skipping GitHub Release publish"
-        touch /builder/home/.x86-ok /builder/home/.arm64-ok
+        touch /builder/home/.release-ok
         exit 0
       fi
       apt-get update -qq
@@ -54,13 +54,15 @@ steps:
       gh_user=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_USER --project="$PROJECT_ID")
       gh_token=$(gcloud secrets versions access latest --secret=cci-movelai-global-GITHUB_TOKEN --project="$PROJECT_ID")
       export GITHUB_USER="$gh_user" GITHUB_TOKEN="$gh_token" GH_TOKEN="$gh_token"
-      bash scripts/release.sh
+      bash scripts/release.sh | tee /tmp/release.log
+      grep -oE 'https://github\.com/[^[:space:]]+/releases/tag/[^[:space:]]+' /tmp/release.log \
+        | sort -u > /builder/home/.published-releases || true
       echo "=== dist/manifest.json ==="
       cat dist/manifest.json 2>/dev/null || echo "(no manifest.json)"
       echo "=== dist assets ==="
       ls -lh dist/*.zip 2>/dev/null || echo "(no zips produced)"
       rm -f dist/*.zip
-      touch /builder/home/.x86-ok /builder/home/.arm64-ok
+      touch /builder/home/.release-ok
 
   - id: notify
     name: gcr.io/cloud-builders/gcloud
@@ -75,8 +77,7 @@ steps:
     script: |
       #!/usr/bin/env bash
       set -uo pipefail
-      PHASE=finish REPO_LABEL=easy-deploy-release TARGET="$_TARGET" CLIENT=0 ARM=0 PUSH="$_PUSH" HAS_PUBLISH=0 \
-        IMAGE_DESC="GitHub Release (easy-deploy-release)" \
+      PHASE=finish TARGET="$_TARGET" PUSH="$_PUSH" \
         WEBHOOK_SECRET="$_WEBHOOK_SECRET" MSG_WEBHOOK_SECRET="$_MSG_WEBHOOK_SECRET" \
         bash .cloudbuild/notify-card.sh
 
