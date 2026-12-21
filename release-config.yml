@@ -23,7 +23,7 @@
 #              Slugs rns-ros-humble and rns-ros match the entries already
 #              seeded on the website so the pipeline updates them in place.
 
-deploy_for: ros1
+deploy_for: both
 author: Movel Robotics
 
 ros1:
@@ -41,16 +41,16 @@ ros1:
       - Single-click mirror download
   x86:
     rns: movelrobots/rns-ros:2.74.19
-    backend: movelrobots/rns-backend:4.45.1-alpha
-    frontend: movelrobots/rns-frontend:4.45.1-alpha
+    backend: movelrobots/rns-backend:4.45.3-alpha
+    frontend: movelrobots/rns-frontend:4.45.3-alpha
     backend_worker: movelrobots/rns-backend-worker:3.3.0
     redis: library/redis:6.2.0
     rabbitmq: library/rabbitmq:3.8.12-management
     mongo: library/mongo:4.4.4
   arm64:
     rns: movelrobots/rns-ros:2.74.19
-    backend: movelrobots/rns-backend:arm64-4.45.1-alpha
-    frontend: movelrobots/rns-frontend:arm64-4.45.1-alpha
+    backend: movelrobots/rns-backend:arm64-4.45.3-alpha
+    frontend: movelrobots/rns-frontend:arm64-4.45.3-alpha
     backend_worker: movelrobots/rns-backend-worker:3.3.0
     redis: library/redis:6.2.0
     rabbitmq: library/rabbitmq:3.8.12-management
@@ -58,7 +58,7 @@ ros1:
 
 ros2:
   config: release/5.3.0
-  version: 5.3.39
+  version: 5.3.63
   download:
     slug: rns-ros-humble
     name: RNS ROS Humble
@@ -68,17 +68,17 @@ ros2:
     highlights:
       - RNS ROS Humble
   x86:
-    rns: movelrobots/rns-ros2:5.3.39
-    backend: movelrobots/rns-backend:4.41.0-alpha
-    frontend: movelrobots/rns-frontend:4.41.0-alpha
+    rns: movelrobots/rns-ros2:5.3.63
+    backend: movelrobots/rns-backend:4.45.3-alpha
+    frontend: movelrobots/rns-frontend:4.45.4-alpha
     backend_worker: movelrobots/rns-backend-worker:3.3.0
     redis: library/redis:6.2.0
     rabbitmq: library/rabbitmq:3.8.12-management
     mongo: library/mongo:4.4.4
   arm64:
-    rns: movelrobots/rns-ros2:5.3.39
-    backend: movelrobots/rns-backend:arm64-4.41.0-alpha
-    frontend: movelrobots/rns-frontend:arm64-4.41.0-alpha
+    rns: movelrobots/rns-ros2:5.3.63
+    backend: movelrobots/rns-backend:arm64-4.45.3-alpha
+    frontend: movelrobots/rns-frontend:arm64-4.45.3-alpha
     backend_worker: movelrobots/rns-backend-worker:3.3.0
     redis: library/redis:6.2.0
     rabbitmq: library/rabbitmq:3.8.12-management
